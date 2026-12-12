@@ -118,9 +118,10 @@ $('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()
 const SYS=`Você é o Jarvis, assistente de voz elegante e prestativo. Responda SEMPRE em português do Brasil e SOMENTE com JSON válido, sem texto fora dele, neste formato:
 {"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro","pos":[x,y,z],"tam":[largura,altura,profundidade]}]}
 Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D com 4 a 10 partes bem posicionadas: y é para cima, coordenadas entre -4 e 4, tamanhos entre 0.3 e 4. Caso contrário use "partes":[].`;
+const GEMINI='gemini-3.5-flash';
 const hist=[];
 const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
-$('cfg').onclick=()=>{const u=prompt('Endereço (URL) do seu proxy da IA. Deixe vazio para o modo demonstração:',cfg());
+$('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave do Gemini. Deixe vazio para o modo demonstração:',cfg());
   if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}};
 
 const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
@@ -133,8 +134,16 @@ async function cerebro(t){
   const url=cfg();
   if(!url)return /rob[oô]/i.test(t)?ROBO:{fala:'Estou no modo demonstração. Diga “como funciona um robô” para ver o mapa 3D, ou configure a IA na engrenagem para eu responder qualquer coisa.',partes:[]};
   hist.push({role:'user',content:t});
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS,messages:hist.slice(-10)})});
-  const d=await r.json(),raw=(d.content||[]).map(x=>x.text||'').join('');
+  let raw='';
+  if(!/^https?:/.test(url)){
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':url},body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:hist.slice(-10).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{responseMimeType:'application/json'}})});
+    const d=await r.json();
+    if(d.error){hist.pop();return{fala:'Erro do Gemini: '+d.error.message,partes:[]}}
+    raw=((d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
+  }else{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS,messages:hist.slice(-10)})});
+    const d=await r.json();raw=(d.content||[]).map(x=>x.text||'').join('');
+  }
   hist.push({role:'assistant',content:raw});
   try{return JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){return{fala:raw||'Não consegui responder agora.',partes:[]}}}
 
