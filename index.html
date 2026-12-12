@@ -41,6 +41,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+let estado='pronto';
 /* ---------- 3D ---------- */
 const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -98,9 +99,9 @@ const tmp=new THREE.Vector3();
   renderer.render(scene,cam)})(0);
 
 /* ---------- Voz ---------- */
-let estado='pronto';
 function setE(e,txt){estado=e;$('st').textContent=txt;$('mic').classList.toggle('on',e==='ouvindo')}
 function falar(t){
+  if(!window.speechSynthesis)return;
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.02;
   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('pt'));if(v)u.voice=v;
   u.onstart=()=>setE('falando','Falando…');u.onend=u.onerror=()=>setE('pronto','Pronto');speechSynthesis.speak(u)}
@@ -110,7 +111,7 @@ if(SR){rec=new SR();rec.lang='pt-BR';rec.onresult=e=>enviar(e.results[0][0].tran
   rec.onend=()=>{if(estado==='ouvindo')setE('pronto','Pronto')}}
 $('mic').onclick=()=>{
   if(!rec){$('fala').textContent='Este navegador não tem reconhecimento de voz. Use o Chrome.';return}
-  speechSynthesis.cancel();try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){rec.stop()}};
+  if(window.speechSynthesis)speechSynthesis.cancel();try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){rec.stop()}};
 $('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){enviar(e.target.value);e.target.value=''}});
 
 /* ---------- Cérebro ---------- */
@@ -142,7 +143,7 @@ async function enviar(t){
   try{const r=await cerebro(t);$('fala').textContent=r.fala;
     mostrar(r.partes&&r.partes.length?r.partes:NUCLEO);falar(r.fala)}
   catch(e){$('fala').textContent='Falha ao conectar com a IA. Confira o endereço na engrenagem.';setE('pronto','Erro de conexão')}}
-speechSynthesis.getVoices();
+if(window.speechSynthesis)speechSynthesis.getVoices();
 </script>
 </body>
 </html>
