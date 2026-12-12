@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02070d">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600&family=Orbitron:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#02070d;--ink:#cfefff;--dim:#5f8aa0;--ac:#4fd8ff;--line:rgba(79,216,255,.28)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:Rajdhani,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 14px) 18px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+h1{margin:0;font:500 20px Orbitron,sans-serif;letter-spacing:.35em}
+#st{color:var(--dim);font-size:15px;margin-top:4px}
+#cfg{pointer-events:auto;background:none;border:1px solid var(--line);color:var(--dim);border-radius:50%;width:36px;height:36px;font-size:18px}
+#lbls{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.l{position:absolute;font-size:13px;color:var(--ink);border-left:1px solid var(--ac);padding-left:6px;white-space:nowrap;transition:opacity .4s}
+footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,rgba(2,7,13,.92) 35%)}
+#fala{min-height:48px;max-height:22vh;overflow:auto;font-size:18px;line-height:1.3;margin-bottom:12px}
+#row{display:flex;gap:10px}
+#tx{flex:1;min-width:0;background:rgba(79,216,255,.06);border:1px solid var(--line);border-radius:26px;color:var(--ink);padding:0 18px;font:inherit;font-size:17px;height:52px}
+#tx:focus{outline:2px solid var(--ac)}
+#mic{width:52px;height:52px;border-radius:50%;border:1px solid var(--ac);background:rgba(79,216,255,.12);color:var(--ac);font-size:22px}
+#mic.on{background:var(--ac);color:var(--bg);animation:p 1.1s infinite}
+@keyframes p{50%{box-shadow:0 0 0 12px rgba(79,216,255,0)}0%{box-shadow:0 0 0 0 rgba(79,216,255,.5)}}
+@media (prefers-reduced-motion:reduce){#mic.on{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="lbls"></div>
+<header><div><h1>JARVIS</h1><div id="st">Pronto</div></div><button id="cfg" aria-label="Configurar">⚙</button></header>
+<footer>
+<div id="fala">Toque no microfone e peça: “Jarvis, como funciona um robô?”</div>
+<div id="row"><input id="tx" placeholder="Ou escreva aqui" autocomplete="off"><button id="mic" aria-label="Falar">🎙</button></div>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+/* ---------- 3D ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.1,100);cam.position.z=10;
+const grp=new THREE.Group();scene.add(grp);
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+function samp(p,n){
+  const [a,b,c]=(p.tam||[1,1,1]).map(v=>v/2),o=new Float32Array(n*3),r=Math.random,TAU=Math.PI*2;
+  for(let i=0;i<n;i++){let x,y,z;
+    if(p.forma==='caixa'){const ax=r()*3|0,s=r()<.5?-1:1,u=r()*2-1,v=r()*2-1;
+      [x,y,z]=ax==0?[s,u,v]:ax==1?[u,s,v]:[u,v,s];x*=a;y*=b;z*=c}
+    else if(p.forma==='cilindro'||p.forma==='cone'){const t=r()*TAU,h=r()*2-1,k=p.forma==='cone'?(1-h)/2:1;
+      if(r()<.75){x=Math.cos(t)*a*k;z=Math.sin(t)*c*k}else{const q=Math.sqrt(r());x=Math.cos(t)*a*q*k;z=Math.sin(t)*c*q*k}y=h*b}
+    else if(p.forma==='toro'){const u=r()*TAU,v=r()*TAU,R=a,q=b*.4;x=(R+q*Math.cos(v))*Math.cos(u);z=(R+q*Math.cos(v))*Math.sin(u);y=q*Math.sin(v)}
+    else{const u=r()*TAU,w=r()*2-1,s=Math.sqrt(1-w*w);x=s*Math.cos(u)*a;y=w*b;z=s*Math.sin(u)*c}
+    const q=p.pos||[0,0,0];o[i*3]=x+q[0];o[i*3+1]=y+q[1];o[i*3+2]=z+q[2]}
+  return o}
+
+let parts=[],t0=0;
+function mostrar(partes){
+  grp.clear();$('lbls').innerHTML='';parts=[];t0=performance.now();
+  (partes||[]).slice(0,12).forEach((p,i)=>{
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(samp(p,450),3));
+    const m=new THREE.PointsMaterial({color:0x4fd8ff,size:.045,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    grp.add(new THREE.Points(g,m));
+    const d=document.createElement('div');d.className='l';d.textContent=p.nome||'';$('lbls').appendChild(d);
+    parts.push({m,d,v:new THREE.Vector3(...(p.pos||[0,0,0])),at:i*180})})}
+
+const NUCLEO=[{nome:'',forma:'esfera',pos:[0,0,0],tam:[3,3,3]},{nome:'',forma:'toro',pos:[0,0,0],tam:[6,6,6]},{nome:'',forma:'toro',pos:[0,0,0],tam:[8,8,8]}];
+mostrar(NUCLEO);
+
+let rx=.25,ry=0,zoom=10,idle=0;const ptr=new Map();let pd=0;
+const cv=$('c');
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,e);idle=performance.now()});
+cv.addEventListener('pointerup',e=>ptr.delete(e.pointerId));cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
+cv.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId))return;idle=performance.now();const old=ptr.get(e.pointerId);
+  if(ptr.size===1){ry+=(e.clientX-old.clientX)*.01;rx+=(e.clientY-old.clientY)*.01;rx=Math.max(-1.5,Math.min(1.5,rx))}
+  ptr.set(e.pointerId,e);
+  if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    if(pd)zoom=Math.max(3,Math.min(22,zoom*pd/d));pd=d}else pd=0});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(3,Math.min(22,zoom*(1+e.deltaY*.001)))},{passive:false});
+
+const tmp=new THREE.Vector3();
+(function loop(now){requestAnimationFrame(loop);
+  if(now-idle>2500&&!ptr.size)ry+=.002;
+  grp.rotation.set(rx,ry,0);cam.position.z+=(zoom-cam.position.z)*.12;
+  const k=1+(estado==='falando'?Math.sin(now/110)*.02:0);grp.scale.setScalar(k);
+  parts.forEach(p=>{p.m.opacity=Math.max(0,Math.min(1,(now-t0-p.at)/700));
+    tmp.copy(p.v).applyMatrix4(grp.matrixWorld).project(cam);
+    p.d.style.opacity=p.m.opacity>.9&&tmp.z<1?1:0;
+    p.d.style.transform=`translate(${(tmp.x+1)/2*innerWidth+8}px,${(1-tmp.y)/2*innerHeight-8}px)`});
+  renderer.render(scene,cam)})(0);
+
+/* ---------- Voz ---------- */
+let estado='pronto';
+function setE(e,txt){estado=e;$('st').textContent=txt;$('mic').classList.toggle('on',e==='ouvindo')}
+function falar(t){
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.02;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('pt'));if(v)u.voice=v;
+  u.onstart=()=>setE('falando','Falando…');u.onend=u.onerror=()=>setE('pronto','Pronto');speechSynthesis.speak(u)}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+if(SR){rec=new SR();rec.lang='pt-BR';rec.onresult=e=>enviar(e.results[0][0].transcript);
+  rec.onerror=e=>setE('pronto',e.error==='not-allowed'?'Permita o microfone':'Não ouvi, tente de novo');
+  rec.onend=()=>{if(estado==='ouvindo')setE('pronto','Pronto')}}
+$('mic').onclick=()=>{
+  if(!rec){$('fala').textContent='Este navegador não tem reconhecimento de voz. Use o Chrome.';return}
+  speechSynthesis.cancel();try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){rec.stop()}};
+$('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){enviar(e.target.value);e.target.value=''}});
+
+/* ---------- Cérebro ---------- */
+const SYS=`Você é o Jarvis, assistente de voz elegante e prestativo. Responda SEMPRE em português do Brasil e SOMENTE com JSON válido, sem texto fora dele, neste formato:
+{"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro","pos":[x,y,z],"tam":[largura,altura,profundidade]}]}
+Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D com 4 a 10 partes bem posicionadas: y é para cima, coordenadas entre -4 e 4, tamanhos entre 0.3 e 4. Caso contrário use "partes":[].`;
+const hist=[];
+const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
+$('cfg').onclick=()=>{const u=prompt('Endereço (URL) do seu proxy da IA. Deixe vazio para o modo demonstração:',cfg());
+  if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}};
+
+const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
+ {nome:'Sensores (olhos)',forma:'esfera',pos:[0,3.2,.7],tam:[1.4,.5,.5]},{nome:'Cabeça',forma:'caixa',pos:[0,3.2,0],tam:[1.8,1.5,1.6]},
+ {nome:'Pescoço',forma:'cilindro',pos:[0,2.2,0],tam:[.5,.6,.5]},{nome:'Tronco',forma:'caixa',pos:[0,.7,0],tam:[2.8,2.6,1.6]},
+ {nome:'Bateria e CPU',forma:'caixa',pos:[0,.7,0],tam:[1.2,1.2,.9]},{nome:'Braço esquerdo',forma:'cilindro',pos:[-2.1,.6,0],tam:[.6,2.4,.6]},
+ {nome:'Braço direito',forma:'cilindro',pos:[2.1,.6,0],tam:[.6,2.4,.6]},{nome:'Perna esquerda',forma:'cilindro',pos:[-.8,-2.2,0],tam:[.8,2.6,.8]},
+ {nome:'Perna direita',forma:'cilindro',pos:[.8,-2.2,0],tam:[.8,2.6,.8]},{nome:'Motor do ombro',forma:'esfera',pos:[-1.8,1.7,0],tam:[.7,.7,.7]}]};
+async function cerebro(t){
+  const url=cfg();
+  if(!url)return /rob[oô]/i.test(t)?ROBO:{fala:'Estou no modo demonstração. Diga “como funciona um robô” para ver o mapa 3D, ou configure a IA na engrenagem para eu responder qualquer coisa.',partes:[]};
+  hist.push({role:'user',content:t});
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS,messages:hist.slice(-10)})});
+  const d=await r.json(),raw=(d.content||[]).map(x=>x.text||'').join('');
+  hist.push({role:'assistant',content:raw});
+  try{return JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){return{fala:raw||'Não consegui responder agora.',partes:[]}}}
+
+async function enviar(t){
+  $('fala').textContent='“'+t+'”';setE('pensando','Pensando…');
+  try{const r=await cerebro(t);$('fala').textContent=r.fala;
+    mostrar(r.partes&&r.partes.length?r.partes:NUCLEO);falar(r.fala)}
+  catch(e){$('fala').textContent='Falha ao conectar com a IA. Confira o endereço na engrenagem.';setE('pronto','Erro de conexão')}}
+speechSynthesis.getVoices();
+</script>
+</body>
+</html>
