@@ -50,7 +50,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 8</i></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
@@ -219,4 +219,75 @@ setInterval(lembretes,15000);setTimeout(lembretes,2500);
 const hist=[];
 const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
 $('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave do Gemini. Deixe vazio para o modo demonstração:',cfg());
-  if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}ca
+  if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}
+  const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}
+  if(mem().length&&confirm('Apagar toda a memória do Jarvis ('+mem().length+' itens)?')){try{localStorage.removeItem('jarvis_mem')}catch(e){}}};
+
+const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
+ {nome:'Sensores (olhos)',forma:'esfera',pos:[0,3.2,.7],tam:[1.4,.5,.5]},{nome:'Cabeça',forma:'caixa',pos:[0,3.2,0],tam:[1.8,1.5,1.6]},
+ {nome:'Pescoço',forma:'cilindro',pos:[0,2.2,0],tam:[.5,.6,.5]},{nome:'Tronco',forma:'caixa',pos:[0,.7,0],tam:[2.8,2.6,1.6]},
+ {nome:'Bateria e CPU',forma:'caixa',pos:[0,.7,0],tam:[1.2,1.2,.9]},{nome:'Braço esquerdo',forma:'cilindro',pos:[-2.1,.6,0],tam:[.6,2.4,.6]},
+ {nome:'Braço direito',forma:'cilindro',pos:[2.1,.6,0],tam:[.6,2.4,.6]},{nome:'Perna esquerda',forma:'cilindro',pos:[-.8,-2.2,0],tam:[.8,2.6,.8]},
+ {nome:'Perna direita',forma:'cilindro',pos:[.8,-2.2,0],tam:[.8,2.6,.8]},{nome:'Motor do ombro',forma:'esfera',pos:[-1.8,1.7,0],tam:[.7,.7,.7]}]};
+async function clima(){try{
+  const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:8000}));
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1');
+  const d=await r.json();return 'Clima no local do usuário agora: '+JSON.stringify(d.current)+' Hoje: '+JSON.stringify(d.daily)}catch(e){return ''}}
+async function cerebro(t){
+  const url=cfg();
+  if(!url)return /rob[oô]/i.test(t)?ROBO:{fala:'Estou no modo demonstração. Diga “como funciona um robô” para ver o mapa 3D, ou configure a IA na engrenagem para eu responder qualquer coisa.',partes:[]};
+  const ex=/clima|temperatura|chuva|previs|calor|frio/i.test(t)?await clima():'';
+  hist.push({role:'user',content:t+(ex?'\n['+ex+']':'')});
+  let raw='';
+  if(!/^https?:/.test(url)){
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':url},body:JSON.stringify({systemInstruction:{parts:[{text:SYS()}]},contents:hist.slice(-10).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{responseMimeType:'application/json'}})});
+    const d=await r.json();
+    if(d.error){hist.pop();return{fala:'Erro do Gemini: '+d.error.message,partes:[]}}
+    raw=((d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
+  }else{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS(),messages:hist.slice(-10)})});
+    const d=await r.json();raw=(d.content||[]).map(x=>x.text||'').join('');
+  }
+  hist.push({role:'assistant',content:raw});
+  try{return JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){return{fala:raw||'Não consegui responder agora.',partes:[]}}}
+
+let pilha=[],caminho=[],atual=null;
+const voltarBtn=()=>{$('back').hidden=!pilha.length};
+async function enviar(t,det){
+  $('bv').style.opacity=0;
+  $('fala').textContent=det?'Abrindo '+det.nome+' por dentro…':'“'+t+'”';setE('pensando','Pensando…');
+  try{const r=await cerebro(t);aplicarMem(r);$('fala').textContent=r.fala;
+    const ok=r.partes&&r.partes.length;
+    if(det){if(ok){pilha.push({p:atual,c:caminho.slice()});caminho.push(det.nome);atual=r.partes;mostrar(atual)}else mostrar(atual||NUCLEO)}
+    else if(ok){pilha=[];caminho=[t];atual=r.partes;mostrar(atual)}
+    else{pilha=[];caminho=[];atual=null;mostrar(NUCLEO)}
+    zoom=10;voltarBtn();falar(r.fala)}
+  catch(e){zoom=10;if(det)mostrar(atual||NUCLEO);$('fala').textContent='Falha ao conectar com a IA. Confira a chave na engrenagem.';setE('pronto','Erro de conexão')}}
+$('back').onclick=()=>{const e=pilha.pop();if(!e)return;caminho=e.c;atual=e.p;mostrar(atual);zoom=10;voltarBtn();$('fala').textContent='Voltei ao modelo anterior.'};
+if(window.speechSynthesis){speechSynthesis.onvoiceschanged=carregarVozes;carregarVozes()}
+
+(function(){const h=new Date().getHours();$('bv').textContent=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', '+nome()+'. O que vamos fazer hoje?'})();
+/* ---------- HUD ---------- */
+const t0s=Date.now(),bars=$('bars');
+for(let i=0;i<14;i++)bars.appendChild(document.createElement('span'));
+function hud(){const d=new Date(),sg=Math.floor((Date.now()-t0s)/1000),c=navigator.connection;
+  $('hh').textContent=d.toLocaleTimeString('pt-BR');
+  $('hd').textContent=d.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+  $('hs').textContent=String(Math.floor(sg/60)).padStart(2,'0')+':'+String(sg%60).padStart(2,'0');
+  $('hn').textContent=c&&c.effectiveType?c.effectiveType.toUpperCase():(navigator.onLine?'online':'offline');
+  $('hp').textContent='pontos '+parts.reduce((n,p)=>n+p.arr.length/3,0);
+  fps=fr;fr=0;$('hf').textContent='quadros '+fps+'/s'}
+setInterval(hud,1000);hud();
+setInterval(()=>{const k=estado==='falando'||estado==='ouvindo'?1:.35;[...bars.children].forEach(b=>b.style.height=(4+Math.random()*18*k)+'px')},350);
+try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>$('hb').textContent=Math.round(b.level*100)+'%'+(b.charging?' ⚡':'');u();b.onlevelchange=u;b.onchargingchange=u});else $('hb').textContent='n/d'}catch(e){}
+async function climaHud(){try{
+  const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:10000}));
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m');
+  const d=(await r.json()).current;
+  $('ht').textContent=Math.round(d.temperature_2m)+'°C';$('hu').textContent='umidade '+d.relative_humidity_2m+'%';
+  $('hv').textContent='vento '+Math.round(d.wind_speed_10m)+' km/h';$('hc').textContent='sensação '+Math.round(d.apparent_temperature)+'°C'}
+  catch(e){$('ht').textContent='sem sinal'}}
+climaHud();setInterval(climaHud,900000);
+</script>
+</body>
+</html>
