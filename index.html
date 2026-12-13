@@ -58,8 +58,12 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <div id="row"><input id="tx" placeholder="Ou escreva aqui" autocomplete="off"><button id="mic" aria-label="Falar">🎙</button></div>
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>if(!window.THREE)document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')</script>
 <script>
 const $=id=>document.getElementById(id);
+addEventListener('error',e=>{const f=$('fala');if(f)f.textContent='Erro: '+e.message});
+if(!window.THREE){const mk=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:k==='length'?0:k==='then'?undefined:mk(),apply:()=>mk(),construct:()=>mk(),set:()=>true});
+  window.THREE=mk();$('fala').textContent='A biblioteca 3D não carregou (internet ou VPN?). O resto do Jarvis funciona. Feche e abra o app para tentar de novo.'}
 let estado='pronto',cont=false,fr=0,fps=0;
 /* ---------- 3D ---------- */
 const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});
@@ -215,9 +219,4 @@ setInterval(lembretes,15000);setTimeout(lembretes,2500);
 const hist=[];
 const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
 $('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave do Gemini. Deixe vazio para o modo demonstração:',cfg());
-  if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}
-  const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}
-  if(mem().length&&confirm('Apagar toda a memória do Jarvis ('+mem().length+' itens)?')){try{localStorage.removeItem('jarvis_mem')}catch(e){}}};
-
-const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
- {nome:'Sensores (olhos)',forma:'esfera',pos:[0,3.2,.7],tam:[1.4,.5,.5]},{nome:'Cabeç
+  if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}ca
