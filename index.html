@@ -18,6 +18,7 @@ h1{margin:0;font:500 20px Orbitron,sans-serif;letter-spacing:.35em}
 #st{color:var(--dim);font-size:15px;margin-top:4px}
 #cfg,#cont,#vz{pointer-events:auto;background:none;border:1px solid var(--line);color:var(--dim);border-radius:50%;width:36px;height:36px;font-size:18px}
 [hidden]{display:none!important}
+#bv{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 92px);text-align:center;font-size:19px;line-height:1.3;padding:0 22px;pointer-events:none;transition:opacity .6s}
 .hud{position:fixed;top:calc(env(safe-area-inset-top) + 150px);font-size:12px;line-height:1.5;color:var(--dim);pointer-events:none;letter-spacing:.06em}
 .hud i{display:block;font-style:normal;opacity:.75}
 .hud b{display:block;color:var(--ink);font:500 16px Orbitron,sans-serif;letter-spacing:.08em;margin:2px 0 8px}
@@ -48,11 +49,12 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <div id="ring"></div>
 <canvas id="c"></canvas>
 <div id="lbls"></div>
+<div id="bv"></div>
 <div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
-<div id="fala">Toque no microfone e peça: “Jarvis, como funciona um robô?”</div>
+<div id="fala"></div>
 <div id="row"><input id="tx" placeholder="Ou escreva aqui" autocomplete="off"><button id="mic" aria-label="Falar">🎙</button></div>
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -195,44 +197,27 @@ const SYS0=`Você é o Jarvis, assistente de voz elegante e prestativo. Responda
 {"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro","pos":[x,y,z],"tam":[largura,altura,profundidade]}]}
 Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D com 6 a 12 partes bem posicionadas: y é para cima, coordenadas entre -4 e 4, tamanhos entre 0.3 e 4, nomes de até 3 palavras. Caso contrário use "partes":[].`;
 const GEMINI='gemini-3.5-flash';
-const nome=()=>{try{return localStorage.getItem('jarvis_nome')||'senhor'}catch(e){return 'senhor'}};
-const SYS=()=>SYS0+'\nChame o usuário de "'+nome()+'". Tom elegante, educado e levemente espirituoso, como o Jarvis do filme. Data e hora agora: '+new Date().toLocaleString('pt-BR')+'.';
+const nome=()=>{try{return localStorage.getItem('jarvis_nome')||'senhor Zayane'}catch(e){return 'senhor Zayane'}};
+const ID='Seu criador é o Zayane, 19 anos, nascido em Mocímboa da Praia, Moçambique. Ele criou você, o Jarvis, em 12 de dezembro de 2026, sozinho, a partir do zero e com ajuda de inteligência artificial: desenhou a interface futurista inspirada no filme, o mapa 3D de pontos que se pode tocar e desmontar, a voz e a memória. Você roda como site instalável no celular, hospedado no GitHub, e seu raciocínio de linguagem vem de um modelo Gemini do Google, mas o Jarvis, a personalidade e o projeto são obra do Zayane. Quando perguntarem quem te criou, quando e como, responda com muitos detalhes, calor humano e sabedoria, com orgulho do criador, sem inventar fatos além destes.';
+const loc=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':00'};
+const mem=()=>{try{return JSON.parse(localStorage.getItem('jarvis_mem')||'[]')}catch(e){return []}};
+const salvarMem=a=>{try{localStorage.setItem('jarvis_mem',JSON.stringify(a.slice(-300)))}catch(e){}};
+function aplicarMem(r){let a=mem();
+  (r.esquecer||[]).forEach(f=>{const q=String(f).toLowerCase();if(q.length>2)a=a.filter(m=>!m.texto.toLowerCase().includes(q))});
+  (r.memoria||[]).forEach(m=>{if(m&&m.texto)a.push({tipo:m.tipo||'fato',texto:String(m.texto),quando:m.quando||'',criado:loc(),avisado:false})});
+  salvarMem(a)}
+function memTexto(){const a=mem();if(!a.length)return 'Memória do dono: vazia.';
+  return 'Memória do dono (obedeça sempre às regras, use os fatos com naturalidade, e lembre dos lembretes mesmo os já avisados):\n'+a.map(m=>'- ['+m.tipo+(m.quando?' | '+m.quando:'')+(m.avisado?' | já avisado':'')+'] '+m.texto).join('\n')}
+const SYS=()=>SYS0+'\n'+ID+'\nChame o dono de "'+nome()+'". Seja como um amigo próximo e humano: caloroso, atencioso, com humor leve, fala natural e curta, e às vezes faça uma pergunta de volta. Se perceber que quem fala NÃO é o dono (ex.: "sou o João"), seja simpático, pergunte o nome e um detalhe pequeno sobre a pessoa e guarde como fato. Agora é '+loc()+' (horário local, '+new Date().toLocaleString('pt-BR')+').\nCampos opcionais no JSON: "memoria":[{"tipo":"regra|fato|lembrete","texto":"frase clara do que guardar","quando":"AAAA-MM-DDTHH:MM:00, só para lembrete, horário local"}] quando o dono pedir para lembrar, guardar algo ou impor uma regra (ex.: nunca mais falar de certo jeito); e "esquecer":["trecho do texto"] quando pedir para esquecer algo. Confirme na fala o que guardou.\n'+memTexto();
+function lembretes(){if(estado!=='pronto')return;const a=mem(),m=a.find(x=>x.tipo==='lembrete'&&x.quando&&!x.avisado&&new Date(x.quando)<=new Date());
+  if(m){m.avisado=true;salvarMem(a);const t=nome()+', lembrete: '+m.texto;$('fala').textContent=t;falar(t)}}
+setInterval(lembretes,15000);setTimeout(lembretes,2500);
 const hist=[];
 const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
 $('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave do Gemini. Deixe vazio para o modo demonstração:',cfg());
   if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}
-  const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}};
+  const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}
+  if(mem().length&&confirm('Apagar toda a memória do Jarvis ('+mem().length+' itens)?')){try{localStorage.removeItem('jarvis_mem')}catch(e){}}};
 
 const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
- {nome:'Sensores (olhos)',forma:'esfera',pos:[0,3.2,.7],tam:[1.4,.5,.5]},{nome:'Cabeça',forma:'caixa',pos:[0,3.2,0],tam:[1.8,1.5,1.6]},
- {nome:'Pescoço',forma:'cilindro',pos:[0,2.2,0],tam:[.5,.6,.5]},{nome:'Tronco',forma:'caixa',pos:[0,.7,0],tam:[2.8,2.6,1.6]},
- {nome:'Bateria e CPU',forma:'caixa',pos:[0,.7,0],tam:[1.2,1.2,.9]},{nome:'Braço esquerdo',forma:'cilindro',pos:[-2.1,.6,0],tam:[.6,2.4,.6]},
- {nome:'Braço direito',forma:'cilindro',pos:[2.1,.6,0],tam:[.6,2.4,.6]},{nome:'Perna esquerda',forma:'cilindro',pos:[-.8,-2.2,0],tam:[.8,2.6,.8]},
- {nome:'Perna direita',forma:'cilindro',pos:[.8,-2.2,0],tam:[.8,2.6,.8]},{nome:'Motor do ombro',forma:'esfera',pos:[-1.8,1.7,0],tam:[.7,.7,.7]}]};
-async function clima(){try{
-  const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:8000}));
-  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1');
-  const d=await r.json();return 'Clima no local do usuário agora: '+JSON.stringify(d.current)+' Hoje: '+JSON.stringify(d.daily)}catch(e){return ''}}
-async function cerebro(t){
-  const url=cfg();
-  if(!url)return /rob[oô]/i.test(t)?ROBO:{fala:'Estou no modo demonstração. Diga “como funciona um robô” para ver o mapa 3D, ou configure a IA na engrenagem para eu responder qualquer coisa.',partes:[]};
-  const ex=/clima|temperatura|chuva|previs|calor|frio/i.test(t)?await clima():'';
-  hist.push({role:'user',content:t+(ex?'\n['+ex+']':'')});
-  let raw='';
-  if(!/^https?:/.test(url)){
-    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':url},body:JSON.stringify({systemInstruction:{parts:[{text:SYS()}]},contents:hist.slice(-10).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{responseMimeType:'application/json'}})});
-    const d=await r.json();
-    if(d.error){hist.pop();return{fala:'Erro do Gemini: '+d.error.message,partes:[]}}
-    raw=((d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
-  }else{
-    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS(),messages:hist.slice(-10)})});
-    const d=await r.json();raw=(d.content||[]).map(x=>x.text||'').join('');
-  }
-  hist.push({role:'assistant',content:raw});
-  try{return JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){return{fala:raw||'Não consegui responder agora.',partes:[]}}}
-
-let pilha=[],caminho=[],atual=null;
-const voltarBtn=()=>{$('back').hidden=!pilha.length};
-async function enviar(t,det){
-  $('fala').textContent=det?'Abrindo '+det.nome+' por dentro…':'“'+t+'”';setE('pensando','Pensando…');
-  try{const r=awa
+ {nome:'Sensores (olhos)',forma:'esfera',pos:[0,3.2,.7],tam:[1.4,.5,.5]},{nome:'Cabeç
