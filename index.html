@@ -50,7 +50,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 8</i></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 9</i></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
@@ -176,20 +176,26 @@ const tmp=new THREE.Vector3();
 function setE(e,txt){estado=e;$('st').textContent=txt;$('mic').classList.toggle('on',e==='ouvindo')}
 let vozes=[];
 const carregarVozes=()=>{vozes=speechSynthesis.getVoices().filter(v=>/^pt/i.test(v.lang))};
-function vozEscolhida(){if(!vozes.length)carregarVozes();let k=null;try{k=localStorage.getItem('jarvis_voz')}catch(e){}
-  return vozes.find(v=>v.voiceURI===k)||vozes.find(v=>/ptd|masculin|\bmale\b|daniel|felipe|antonio|ricardo|thiago|jorge|paulo|hugo/i.test(v.name+v.voiceURI)&&!/female|femin|afs|francisca|maria|luciana|vitoria|helena/i.test(v.name+v.voiceURI))||vozes[0]}
-$('vz').onclick=()=>{if(!window.speechSynthesis)return;carregarVozes();if(!vozes.length){$('fala').textContent='Nenhuma voz em português encontrada neste aparelho.';return}
-  const v=vozes[(vozes.indexOf(vozEscolhida())+1)%vozes.length];try{localStorage.setItem('jarvis_voz',v.voiceURI)}catch(e){}falar('Esta é a minha voz, '+nome()+'.')};
+const TONS=[[.85,1.18],[.65,1.15],[.5,1.1],[1,1.2]];
+const HM=/ptd|masculin|\bmale\b|daniel|felipe|antonio|ricardo|thiago|jorge|paulo|hugo/i,FM=/female|femin|afs|francisca|maria|luciana|vitoria|helena/i;
+const homem=v=>HM.test(v.name+v.voiceURI)&&!FM.test(v.name+v.voiceURI);
+function vozCfg(){if(!vozes.length)carregarVozes();
+  const vs=vozes.slice().sort((a,b)=>homem(b)-homem(a));
+  let k=0;try{k=+localStorage.getItem('jarvis_combo')||0}catch(e){}
+  const n=Math.max(1,vs.length)*TONS.length;k=((k%n)+n)%n;
+  return{v:vs[Math.floor(k/TONS.length)]||null,t:TONS[k%TONS.length],k,n}}
+$('vz').onclick=()=>{if(!window.speechSynthesis)return;const c=vozCfg();
+  try{localStorage.setItem('jarvis_combo',String(c.k+1))}catch(e){}
+  falar('Esta é a minha voz, '+nome()+'. Opção '+(((c.k+1)%c.n)+1)+' de '+c.n+'.')};
 function falar(t){
   if(!window.speechSynthesis)return;
-  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.18;u.pitch=.85;
-  const v=vozEscolhida();if(v)u.voice=v;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const c=vozCfg();u.rate=c.t[1];u.pitch=c.t[0];if(c.v)u.voice=c.v;
   u.onstart=()=>setE('falando','Falando…');u.onend=u.onerror=()=>{setE('pronto','Pronto');if(cont)setTimeout(ouvir,400)};speechSynthesis.speak(u)}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
 if(SR){rec=new SR();rec.lang='pt-BR';rec.onresult=e=>enviar(e.results[0][0].transcript);
-  rec.onerror=e=>{if(e.error==='not-allowed'){cont=false;$('cont').classList.remove('on')}setE('pronto',e.error==='not-allowed'?'Permita o microfone':'Não ouvi, tente de novo');if(cont&&e.error==='no-speech')setTimeout(ouvir,500)};
-  rec.onend=()=>{if(estado==='ouvindo')setE('pronto','Pronto')}}
-function ouvir(){if(!rec)return;try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){}}
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='network'){cont=false;$('cont').classList.remove('on')}setE('pronto',e.error==='not-allowed'?'Permita o microfone':'Não ouvi, tente de novo');};
+  rec.onend=()=>{if(estado==='ouvindo'){if(cont)setTimeout(ouvir,300);else setE('pronto','Pronto')}}}
+function ouvir(){if(!rec||estado==='falando'||estado==='pensando')return;try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){}}
 $('cont').onclick=()=>{cont=!cont;$('cont').classList.toggle('on',cont);$('fala').textContent=cont?'Conversa contínua ligada. Pode falar, eu escuto.':'Conversa contínua desligada.';if(cont)ouvir()};
 $('mic').onclick=()=>{
   if(!rec){$('fala').textContent='Este navegador não tem reconhecimento de voz. Use o Chrome.';return}
