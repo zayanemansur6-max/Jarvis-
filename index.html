@@ -50,7 +50,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 9</i></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 10</i></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
@@ -206,7 +206,7 @@ $('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()
 const SYS0=`Você é o Jarvis, assistente de voz elegante e prestativo. Responda SEMPRE em português do Brasil e SOMENTE com JSON válido, sem texto fora dele, neste formato:
 {"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro","pos":[x,y,z],"tam":[largura,altura,profundidade]}]}
 Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D com 6 a 12 partes bem posicionadas: y é para cima, coordenadas entre -4 e 4, tamanhos entre 0.3 e 4, nomes de até 3 palavras. Caso contrário use "partes":[].`;
-const GEMINI='gemini-3.5-flash';
+const GEMINI='gemini-3.5-flash',GROQ='llama-3.3-70b-versatile';
 const nome=()=>{try{return localStorage.getItem('jarvis_nome')||'senhor Zayane'}catch(e){return 'senhor Zayane'}};
 const ID='Seu criador é o Zayane, 19 anos, nascido em Mocímboa da Praia, Moçambique. Ele criou você, o Jarvis, em 12 de dezembro de 2026, sozinho, a partir do zero e com ajuda de inteligência artificial: desenhou a interface futurista inspirada no filme, o mapa 3D de pontos que se pode tocar e desmontar, a voz e a memória. Você roda como site instalável no celular, hospedado no GitHub, e seu raciocínio de linguagem vem de um modelo Gemini do Google, mas o Jarvis, a personalidade e o projeto são obra do Zayane. Quando perguntarem quem te criou, quando e como, responda com muitos detalhes, calor humano e sabedoria, com orgulho do criador, sem inventar fatos além destes.';
 const loc=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':00'};
@@ -224,7 +224,7 @@ function lembretes(){if(estado!=='pronto')return;const a=mem(),m=a.find(x=>x.tip
 setInterval(lembretes,15000);setTimeout(lembretes,2500);
 const hist=[];
 const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return ''}};
-$('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave do Gemini. Deixe vazio para o modo demonstração:',cfg());
+$('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave (Groq começa com gsk_, ou Gemini). Deixe vazio para o modo demonstração:',cfg());
   if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}
   const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}
   if(mem().length&&confirm('Apagar toda a memória do Jarvis ('+mem().length+' itens)?')){try{localStorage.removeItem('jarvis_mem')}catch(e){}}};
@@ -245,7 +245,12 @@ async function cerebro(t){
   const ex=/clima|temperatura|chuva|previs|calor|frio/i.test(t)?await clima():'';
   hist.push({role:'user',content:t+(ex?'\n['+ex+']':'')});
   let raw='';
-  if(!/^https?:/.test(url)){
+  if(/^gsk_/.test(url)){
+    const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+url},body:JSON.stringify({model:GROQ,temperature:.7,max_tokens:1800,response_format:{type:'json_object'},messages:[{role:'system',content:SYS()}].concat(hist.slice(-10))})});
+    const d=await r.json();
+    if(d.error){hist.pop();return{fala:'Erro do Groq: '+d.error.message,partes:[]}}
+    raw=(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||'';
+  }else if(!/^https?:/.test(url)){
     const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':url},body:JSON.stringify({systemInstruction:{parts:[{text:SYS()}]},contents:hist.slice(-10).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{responseMimeType:'application/json'}})});
     const d=await r.json();
     if(d.error){hist.pop();return{fala:'Erro do Gemini: '+d.error.message,partes:[]}}
