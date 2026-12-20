@@ -31,6 +31,8 @@ h1{margin:0;font:500 20px Orbitron,sans-serif;letter-spacing:.35em}
 @keyframes g{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#ring{animation:none}}
 #back{pointer-events:auto;margin-top:8px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:18px;padding:6px 14px;font:inherit;font-size:15px}
+#acoes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#acoes a{color:var(--bg);background:var(--ac);border-radius:18px;padding:8px 14px;font-size:15px;text-decoration:none}
 #cont.on{color:var(--ac);border-color:var(--ac)}
 #lbls{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .l{position:absolute;font-size:13px;color:var(--ink);border-left:1px solid var(--ac);padding-left:6px;white-space:nowrap;transition:opacity .4s}
@@ -50,11 +52,12 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 11</i></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 13</i></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
 <div id="fala"></div>
+<div id="acoes"></div>
 <div id="row"><input id="tx" placeholder="Ou escreva aqui" autocomplete="off"><button id="mic" aria-label="Falar">🎙</button></div>
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -184,10 +187,35 @@ function vozCfg(){if(!vozes.length)carregarVozes();
   let k=0;try{k=+localStorage.getItem('jarvis_combo')||0}catch(e){}
   const n=Math.max(1,vs.length)*TONS.length;k=((k%n)+n)%n;
   return{v:vs[Math.floor(k/TONS.length)]||null,t:TONS[k%TONS.length],k,n}}
-$('vz').onclick=()=>{if(!window.speechSynthesis)return;const c=vozCfg();
+let audioAtual=null,elVozes=[];
+const elKey=()=>{try{return localStorage.getItem('jarvis_el')||''}catch(e){return ''}};
+async function elCarregar(){if(elVozes.length||!elKey())return;
+  try{const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':elKey()}});const d=await r.json();
+    const g=v=>v.labels&&v.labels.gender==='male'?1:0;
+    elVozes=(d.voices||[]).filter(v=>!v.category||v.category==='premade').sort((a,b)=>g(b)-g(a))}catch(e){}}
+function elAtual(){let id='';try{id=localStorage.getItem('jarvis_el_voz')||''}catch(e){}return elVozes.find(v=>v.voice_id===id)||elVozes[0]}
+async function elFalar(t){
+  await elCarregar();const v=elAtual();if(!v)throw new Error('sem voz');
+  const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+v.voice_id+'?output_format=mp3_44100_64',{method:'POST',headers:{'Content-Type':'application/json','xi-api-key':elKey()},body:JSON.stringify({text:t,model_id:'eleven_flash_v2_5',language_code:'pt',voice_settings:{stability:.5,similarity_boost:.75}})});
+  if(!r.ok)throw new Error('el '+r.status);
+  const a=new Audio(URL.createObjectURL(await r.blob()));a.playbackRate=1.08;audioAtual=a;
+  a.onplaying=()=>setE('falando','Falando…');
+  a.onended=a.onerror=()=>{if(audioAtual===a){audioAtual=null;setE('pronto','Pronto');if(cont)setTimeout(ouvir,400)}};
+  await a.play()}
+$('vz').onclick=async()=>{
+  if(elKey()){await elCarregar();
+    if(!elVozes.length){$('fala').textContent='Não consegui carregar as vozes. Confira a chave da ElevenLabs na engrenagem.';return}
+    const v=elVozes[(elVozes.indexOf(elAtual())+1)%elVozes.length];
+    try{localStorage.setItem('jarvis_el_voz',v.voice_id)}catch(e){}
+    falar('Esta é a minha voz, '+nome()+'. Pode me chamar de '+v.name+'.');return}
+  if(!window.speechSynthesis)return;const c=vozCfg();
   try{localStorage.setItem('jarvis_combo',String(c.k+1))}catch(e){}
   falar('Esta é a minha voz, '+nome()+'. Opção '+(((c.k+1)%c.n)+1)+' de '+c.n+'.')};
 function falar(t){
+  if(audioAtual){audioAtual.pause();audioAtual=null}
+  if(elKey()){elFalar(t).catch(()=>falarLocal(t));return}
+  falarLocal(t)}
+function falarLocal(t){
   if(!window.speechSynthesis)return;
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const c=vozCfg();u.rate=c.t[1];u.pitch=c.t[0];if(c.v)u.voice=c.v;
   u.onstart=()=>setE('falando','Falando…');u.onend=u.onerror=()=>{setE('pronto','Pronto');if(cont)setTimeout(ouvir,400)};speechSynthesis.speak(u)}
@@ -199,6 +227,7 @@ function ouvir(){if(!rec||estado==='falando'||estado==='pensando')return;try{rec
 $('cont').onclick=()=>{cont=!cont;$('cont').classList.toggle('on',cont);$('fala').textContent=cont?'Conversa contínua ligada. Pode falar, eu escuto.':'Conversa contínua desligada.';if(cont)ouvir()};
 $('mic').onclick=()=>{
   if(!rec){$('fala').textContent='Este navegador não tem reconhecimento de voz. Use o Chrome.';return}
+  if(audioAtual){audioAtual.pause();audioAtual=null}
   if(window.speechSynthesis)speechSynthesis.cancel();try{rec.start();setE('ouvindo','Ouvindo…')}catch(e){rec.stop()}};
 $('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){enviar(e.target.value);e.target.value=''}});
 
@@ -218,7 +247,7 @@ function aplicarMem(r){let a=mem();
   salvarMem(a)}
 function memTexto(){const a=mem();if(!a.length)return 'Memória do dono: vazia.';
   return 'Memória do dono (obedeça sempre às regras, use os fatos com naturalidade, e lembre dos lembretes mesmo os já avisados):\n'+a.map(m=>'- ['+m.tipo+(m.quando?' | '+m.quando:'')+(m.avisado?' | já avisado':'')+'] '+m.texto).join('\n')}
-const SYS=()=>SYS0+'\n'+ID+'\nChame o dono de "'+nome()+'". Seja como um amigo próximo e humano: caloroso, atencioso, com humor leve, fala natural e curta, e às vezes faça uma pergunta de volta. Se perceber que quem fala NÃO é o dono (ex.: "sou o João"), seja simpático, pergunte o nome e um detalhe pequeno sobre a pessoa e guarde como fato. Agora é '+loc()+' (horário local, '+new Date().toLocaleString('pt-BR')+').\nCampos opcionais no JSON: "memoria":[{"tipo":"regra|fato|lembrete","texto":"frase clara do que guardar","quando":"AAAA-MM-DDTHH:MM:00, só para lembrete, horário local"}] quando o dono pedir para lembrar, guardar algo ou impor uma regra (ex.: nunca mais falar de certo jeito); e "esquecer":["trecho do texto"] quando pedir para esquecer algo. Confirme na fala o que guardou.\n'+memTexto();
+const SYS=()=>SYS0+'\n'+ID+'\nChame o dono de "'+nome()+'". Seja como um amigo próximo e humano: caloroso, atencioso, com humor leve, fala natural e curta, e às vezes faça uma pergunta de volta. Se perceber que quem fala NÃO é o dono (ex.: "sou o João"), seja simpático, pergunte o nome e um detalhe pequeno sobre a pessoa e guarde como fato. Agora é '+loc()+' (horário local, '+new Date().toLocaleString('pt-BR')+').\nCampos opcionais no JSON: "memoria":[{"tipo":"regra|fato|lembrete","texto":"frase clara do que guardar","quando":"AAAA-MM-DDTHH:MM:00, só para lembrete, horário local"}] quando o dono pedir para lembrar, guardar algo ou impor uma regra (ex.: nunca mais falar de certo jeito); e "esquecer":["trecho do texto"] quando pedir para esquecer algo. Confirme na fala o que guardou.\nCampo opcional "acoes":[{"rotulo":"texto curto","url":"..."}] (até 3) quando o dono pedir para abrir um site, pesquisar, tocar música ou vídeo, ver mapa ou rota, mandar mensagem, ligar ou escrever e-mail. Modelos de URL (codifique o texto para URL): pesquisa https://www.google.com/search?q=TERMO ; YouTube https://www.youtube.com/results?search_query=TERMO ; mapas https://www.google.com/maps/search/?api=1&query=TERMO ; WhatsApp https://wa.me/NUMEROCOMDDI?text=MENSAGEM ; ligar tel:+NUMERO ; SMS sms:+NUMERO?body=MENSAGEM ; e-mail mailto:ENDERECO?subject=ASSUNTO&body=TEXTO ; sites conhecidos pelo endereço oficial em https. Na fala, diga que ele toque no botão que apareceu. Você NÃO consegue clicar, digitar nem executar tarefas dentro de outros sites ou apps: nunca diga que fez isso, apenas prepare o atalho.\n'+memTexto();
 function lembretes(){if(estado!=='pronto')return;const a=mem(),m=a.find(x=>x.tipo==='lembrete'&&x.quando&&!x.avisado&&new Date(x.quando)<=new Date());
   if(m){m.avisado=true;salvarMem(a);const t=nome()+', lembrete: '+m.texto;$('fala').textContent=t;falar(t)}}
 setInterval(lembretes,15000);setTimeout(lembretes,2500);
@@ -227,6 +256,8 @@ const cfg=()=>{try{return localStorage.getItem('jarvis_url')||''}catch(e){return
 $('cfg').onclick=()=>{const u=prompt('Cole aqui a sua chave (Groq começa com gsk_, ou Gemini). Deixe vazio para o modo demonstração:',cfg());
   if(u!==null){try{localStorage.setItem('jarvis_url',u.trim())}catch(e){}}
   const n=prompt('Como devo te chamar? (ex.: senhor, ou seu nome)',nome());if(n&&n.trim()){try{localStorage.setItem('jarvis_nome',n.trim())}catch(e){}}
+  const el=prompt('Voz natural (opcional): cole a chave da ElevenLabs, ou deixe vazio para usar a voz do celular:',elKey());
+  if(el!==null){try{if(el.trim())localStorage.setItem('jarvis_el',el.trim());else localStorage.removeItem('jarvis_el')}catch(x){}elVozes=[]}
   if(mem().length&&confirm('Apagar toda a memória do Jarvis ('+mem().length+' itens)?')){try{localStorage.removeItem('jarvis_mem')}catch(e){}}};
 
 const ROBO={fala:'Um robô tem cabeça com sensores, um tronco que guarda a bateria e o computador, braços e pernas com motores nas juntas. Gire o modelo para ver as partes.',partes:[
@@ -270,10 +301,13 @@ async function cerebro(t){
 
 let pilha=[],caminho=[],atual=null;
 const voltarBtn=()=>{$('back').hidden=!pilha.length};
+function mostrarAcoes(a){const c=$('acoes');c.innerHTML='';
+  (Array.isArray(a)?a:[]).slice(0,3).forEach(x=>{try{const u=new URL(x.url);if(!['https:','tel:','sms:','mailto:','geo:'].includes(u.protocol))return;
+    const l=document.createElement('a');l.href=u.href;l.target='_blank';l.rel='noopener';l.textContent='↗ '+String(x.rotulo||u.hostname).slice(0,60);c.appendChild(l)}catch(e){}})}
 async function enviar(t,det){
-  $('bv').style.opacity=0;
+  $('bv').style.opacity=0;$('acoes').innerHTML='';
   $('fala').textContent=det?'Abrindo '+det.nome+' por dentro…':'“'+t+'”';setE('pensando','Pensando…');
-  try{const r=await cerebro(t);aplicarMem(r);$('fala').textContent=r.fala;
+  try{const r=await cerebro(t);aplicarMem(r);mostrarAcoes(r.acoes);$('fala').textContent=r.fala;
     const ok=r.partes&&r.partes.length;
     if(det){if(ok){pilha.push({p:atual,c:caminho.slice()});caminho.push(det.nome);atual=r.partes;mostrar(atual)}else mostrar(atual||NUCLEO)}
     else if(ok){pilha=[];caminho=[t];atual=r.partes;mostrar(atual)}
