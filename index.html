@@ -52,7 +52,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 14</i></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 15</i></div>
 <div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
@@ -76,36 +76,42 @@ const grp=new THREE.Group();scene.add(grp);
 function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 
+function rotMat(p){const r=(p.rot||[0,0,0]).map(d=>d*Math.PI/180);return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r[0],r[1],r[2],'XYZ'))}
 function malha(p){const [a,b,c]=(p.tam||[1,1,1]).map(v=>v/2);let g;
   if(p.forma==='caixa')g=new THREE.BoxGeometry(2,2,2,2,2,2).scale(a,b,c);
   else if(p.forma==='cilindro')g=new THREE.CylinderGeometry(1,1,2,14,2).scale(a,b,c);
   else if(p.forma==='cone')g=new THREE.CylinderGeometry(0,1,2,14,2).scale(a,b,c);
+  else if(p.forma==='prisma')g=new THREE.CylinderGeometry(1,1,2,3,1).scale(a,b,c);
   else if(p.forma==='toro'){g=new THREE.TorusGeometry(a,b*.4,8,20);g.rotateX(Math.PI/2)}
   else g=new THREE.SphereGeometry(1,14,10).scale(a,b,c);
-  const q=p.pos||[0,0,0];g.translate(q[0],q[1],q[2]);return new THREE.WireframeGeometry(g)}
+  g.applyMatrix4(rotMat(p));const q=p.pos||[0,0,0];g.translate(q[0],q[1],q[2]);return new THREE.WireframeGeometry(g)}
 function samp(p,n){
-  const [a,b,c]=(p.tam||[1,1,1]).map(v=>v/2),o=new Float32Array(n*3),r=Math.random,TAU=Math.PI*2;
+  const [a,b,c]=(p.tam||[1,1,1]).map(v=>v/2),o=new Float32Array(n*3),r=Math.random,TAU=Math.PI*2,M=rotMat(p),V=new THREE.Vector3();
   for(let i=0;i<n;i++){let x,y,z;
     if(p.forma==='caixa'){const ax=r()*3|0,s=r()<.5?-1:1,u=r()*2-1,v=r()*2-1;
       [x,y,z]=ax==0?[s,u,v]:ax==1?[u,s,v]:[u,v,s];x*=a;y*=b;z*=c}
     else if(p.forma==='cilindro'||p.forma==='cone'){const t=r()*TAU,h=r()*2-1,k=p.forma==='cone'?(1-h)/2:1;
       if(r()<.75){x=Math.cos(t)*a*k;z=Math.sin(t)*c*k}else{const q=Math.sqrt(r());x=Math.cos(t)*a*q*k;z=Math.sin(t)*c*q*k}y=h*b}
+    else if(p.forma==='prisma'){const T=[0,1,2].map(k=>[Math.sin(k*TAU/3)*a,Math.cos(k*TAU/3)*c]);
+      if(r()<.75){const k=r()*3|0,A=T[k],B=T[(k+1)%3],t=r();x=A[0]+(B[0]-A[0])*t;z=A[1]+(B[1]-A[1])*t;y=(r()*2-1)*b}
+      else{let u=r(),w=r();if(u+w>1){u=1-u;w=1-w}x=T[0][0]+(T[1][0]-T[0][0])*u+(T[2][0]-T[0][0])*w;z=T[0][1]+(T[1][1]-T[0][1])*u+(T[2][1]-T[0][1])*w;y=r()<.5?-b:b}}
     else if(p.forma==='toro'){const u=r()*TAU,v=r()*TAU,R=a,q=b*.4;x=(R+q*Math.cos(v))*Math.cos(u);z=(R+q*Math.cos(v))*Math.sin(u);y=q*Math.sin(v)}
     else{const u=r()*TAU,w=r()*2-1,s=Math.sqrt(1-w*w);x=s*Math.cos(u)*a;y=w*b;z=s*Math.sin(u)*c}
-    const q=p.pos||[0,0,0];o[i*3]=x+q[0];o[i*3+1]=y+q[1];o[i*3+2]=z+q[2]}
+    V.set(x,y,z).applyMatrix4(M);const q=p.pos||[0,0,0];o[i*3]=V.x+q[0];o[i*3+1]=V.y+q[1];o[i*3+2]=V.z+q[2]}
   return o}
 
 let parts=[],t0=0;
 function mostrar(partes){
   grp.clear();$('lbls').innerHTML='';parts=[];t0=performance.now();
-  (partes||[]).slice(0,12).forEach((p,i)=>{
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(samp(p,800),3));
+  const LP=(partes||[]).slice(0,40),np=Math.max(150,Math.min(800,Math.floor(14000/Math.max(1,LP.length))));
+  LP.forEach((p,i)=>{
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(samp(p,np),3));
     const m=new THREE.PointsMaterial({color:0x4fd8ff,size:.03,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
     const g3=new THREE.Group();g3.add(new THREE.Points(g,m));
     const lm=new THREE.LineBasicMaterial({color:0x4fd8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
     g3.add(new THREE.LineSegments(malha(p),lm));grp.add(g3);
-    const d=document.createElement('div');d.className='l';d.textContent=p.nome||'';$('lbls').appendChild(d);
-    parts.push({m,lm,g3,src:p,d,v:new THREE.Vector3(...(p.pos||[0,0,0])),at:i*180,arr:g.attributes.position.array,nome:p.nome||''})})}
+    const d=document.createElement('div');d.className='l';d.textContent=p.nome||'';if(i>=14)d.style.display='none';$('lbls').appendChild(d);
+    parts.push({m,lm,g3,src:p,d,v:new THREE.Vector3(...(p.pos||[0,0,0])),at:i*Math.min(180,Math.floor(2400/LP.length)),arr:g.attributes.position.array,nome:p.nome||''})})}
 
 const NUCLEO=[{nome:'',forma:'esfera',pos:[0,0,0],tam:[3,3,3]},{nome:'',forma:'toro',pos:[0,0,0],tam:[6,6,6]},{nome:'',forma:'toro',pos:[0,0,0],tam:[8,8,8]}];
 mostrar(NUCLEO);
@@ -148,7 +154,7 @@ function tocar(x,y){
   const best=pick(x,y);
   if(!best)return;
   best.m.color.set(0xffffff);best.lm.color.set(0xffffff);best.m.size=.06;zoom=5.5;
-  enviar('Objeto principal: "'+(caminho[0]||'')+'". Caminho: '+caminho.concat(best.nome).join(' > ')+'. Mostre POR DENTRO a peça "'+best.nome+'": monte o modelo 3D interno dela com 6 a 12 sub-peças menores e detalhadas e explique em 1 a 2 frases o que cada uma faz.',{nome:best.nome});
+  enviar('Objeto principal: "'+(caminho[0]||'')+'". Caminho: '+caminho.concat(best.nome).join(' > ')+'. Mostre POR DENTRO a peça "'+best.nome+'": monte o modelo 3D interno dela com 15 a 30 sub-peças menores e muito detalhadas, usando rot quando precisar e explique em 1 a 2 frases o que cada uma faz.',{nome:best.nome});
 }
 cv.addEventListener('pointermove',e=>{
   if(!ptr.has(e.pointerId))return;idle=performance.now();const old=ptr.get(e.pointerId);
@@ -233,8 +239,8 @@ $('tx').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()
 
 /* ---------- Cérebro ---------- */
 const SYS0=`Você é o Jarvis, assistente de voz elegante e prestativo. Responda SEMPRE em português do Brasil e SOMENTE com JSON válido, sem texto fora dele, neste formato:
-{"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro","pos":[x,y,z],"tam":[largura,altura,profundidade]}]}
-Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D com 6 a 12 partes bem posicionadas: y é para cima, coordenadas entre -4 e 4, tamanhos entre 0.3 e 4, nomes de até 3 palavras. Caso contrário use "partes":[].`;
+{"fala":"resposta curta e natural (1 a 3 frases, será lida em voz alta)","partes":[{"nome":"rótulo curto","forma":"esfera|caixa|cilindro|cone|toro|prisma","pos":[x,y,z],"tam":[largura,altura,profundidade],"rot":[rx,ry,rz em graus, opcional]}]}
+Quando o assunto for algo físico ou que ajude a ser visualizado (robô, motor, sistema solar, átomo, casa, célula, etc.), monte um modelo 3D MUITO detalhado, com 20 a 40 partes, da maior para a menor, imitando a forma real com proporções corretas e simetria (peças dos dois lados). Eixos: x esquerda/direita, y para cima, z frente/trás; coordenadas entre -5 e 5; tamanhos entre 0.1 e 6; nomes de até 3 palavras. Use "rot" (graus) para girar peças: cilindros, cones e prismas têm o eixo no Y e o toro fica deitado, então uma roda precisa de rot [0,0,90]. Monte cada componente com várias formas (ex.: carro = chassi, capô, porta-malas, cabine, para-brisa e vidro traseiro inclinados com caixas giradas, vidros laterais, portas, maçanetas, retrovisores, para-choques, grade, faróis, lanternas, placa, escapamento, spoiler, bancos e volante; cada roda = pneu + aro + calota + parafusos). Exemplo do formato e do nível de detalhe (trecho de um carro): [{"nome":"Chassi","forma":"caixa","pos":[0,0.6,0],"tam":[3,0.8,6]},{"nome":"Cabine","forma":"caixa","pos":[0,1.3,-0.4],"tam":[2.6,0.7,3]},{"nome":"Pneu dianteiro esquerdo","forma":"cilindro","pos":[-1.6,0.4,1.9],"tam":[0.9,0.5,0.9],"rot":[0,0,90]},{"nome":"Aro","forma":"cilindro","pos":[-1.65,0.4,1.9],"tam":[0.5,0.52,0.5],"rot":[0,0,90]},{"nome":"Farol esquerdo","forma":"esfera","pos":[-1,0.8,3.05],"tam":[0.4,0.3,0.2]}]. Use só como referência de formato. Caso contrário use "partes":[].`;
 const GEMINIS=['gemini-3.5-flash','gemini-flash-latest','gemini-flash-lite-latest'],GROQS=['llama-3.3-70b-versatile','openai/gpt-oss-120b','openai/gpt-oss-20b','llama-3.1-8b-instant'];
 const nome=()=>{try{return localStorage.getItem('jarvis_nome')||'senhor Zayane'}catch(e){return 'senhor Zayane'}};
 const ID='Seu criador é o Zayane, 19 anos, nascido em Mocímboa da Praia, Moçambique. Ele criou você, o Jarvis, em 12 de dezembro de 2026, sozinho, a partir do zero e com ajuda de inteligência artificial: desenhou a interface futurista inspirada no filme, o mapa 3D de pontos que se pode tocar e desmontar, a voz e a memória. Você roda como site instalável no celular, hospedado no GitHub, e seu raciocínio de linguagem vem de um modelo Gemini do Google, mas o Jarvis, a personalidade e o projeto são obra do Zayane. Quando perguntarem quem te criou, quando e como, responda com muitos detalhes, calor humano e sabedoria, com orgulho do criador, sem inventar fatos além destes.';
@@ -280,7 +286,7 @@ async function cerebro(t){
     const ms=GROQS.slice();try{const k=localStorage.getItem('jarvis_groq_model');if(k)ms.unshift(k)}catch(e){}
     let d={};
     for(const mo of ms){
-      const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+url},body:JSON.stringify({model:mo,temperature:.7,max_tokens:1800,response_format:{type:'json_object'},messages:[{role:'system',content:SYS()}].concat(hist.slice(-10))})});
+      const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+url},body:JSON.stringify({model:mo,temperature:.7,max_tokens:4500,response_format:{type:'json_object'},messages:[{role:'system',content:SYS()}].concat(hist.slice(-10))})});
       d=await r.json();
       if(!d.error){try{localStorage.setItem('jarvis_groq_model',mo)}catch(e){}break}
       if(!/does not exist|have access|model_not_found/i.test((d.error.message||'')+(d.error.code||'')))break;
@@ -301,8 +307,9 @@ async function cerebro(t){
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:SYS(),messages:hist.slice(-10)})});
     const d=await r.json();raw=(d.content||[]).map(x=>x.text||'').join('');
   }
-  hist.push({role:'assistant',content:raw});
-  try{return JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){return{fala:raw||'Não consegui responder agora.',partes:[]}}}
+  let out;try{out=JSON.parse(raw.replace(/```json|```/g,'').trim())}catch(e){out={fala:raw||'Não consegui responder agora.',partes:[]}}
+  hist.push({role:'assistant',content:JSON.stringify({fala:out.fala||''})});
+  return out}
 
 let pilha=[],caminho=[],atual=null;
 const voltarBtn=()=>{$('back').hidden=!pilha.length};
