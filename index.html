@@ -52,8 +52,8 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-ar
 <canvas id="c"></canvas>
 <div id="lbls"></div>
 <div id="bv"></div>
-<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 15</i></div>
-<div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>rede</i><b id="hn">--</b><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
+<div class="hud" id="hl"><i>hora local</i><b id="hh">--:--:--</b><i id="hd">--</i><i>sessão</i><b id="hs">00:00</b><i>bateria</i><b id="hb">--</b><i>versão 16</i></div>
+<div class="hud" id="hr"><i>clima</i><b id="ht">--</b><i id="hu">umidade --</i><i id="hv">vento --</i><i id="hc">sensação --</i><i>qualidade da rede</i><b id="hn">--</b><i id="hq">--</i><i id="hp">pontos 0</i><i id="hf">quadros 0/s</i><div id="bars"></div></div>
 <header><div><h1>JARVIS</h1><div id="st">Pronto</div><button id="back" hidden>‹ Voltar</button></div><div style="display:flex;gap:8px"><button id="vz" aria-label="Trocar voz">🔊</button><button id="cont" aria-label="Conversa contínua">∞</button><button id="cfg" aria-label="Configurar">⚙</button></div></header>
 <footer>
 <div id="fala"></div>
@@ -175,10 +175,10 @@ const tmp=new THREE.Vector3();
     p.m.opacity=Math.max(0,Math.min(1,(now-t0-p.at)/700));p.lm.opacity=p.m.opacity*.3;
     tmp.copy(p.v).applyMatrix4(p.g3.matrixWorld).project(cam);
     p.d.style.opacity=p.m.opacity>.9&&tmp.z<1?1:0;
-    p.x=(tmp.x+1)/2*innerWidth+8;p.y=(1-tmp.y)/2*innerHeight-8;L.push(p)});
+    p.x=(tmp.x+1)/2*innerWidth+8;p.y=(1-tmp.y)/2*innerHeight-8;p.y0=p.y;L.push(p)});
   L.sort((a,b)=>a.y-b.y);
   for(let i=1;i<L.length;i++)for(let j=0;j<i;j++)if(Math.abs(L[i].x-L[j].x)<150&&L[i].y-L[j].y<17)L[i].y=L[j].y+17;
-  L.forEach(p=>p.d.style.transform=`translate(${p.x}px,${p.y}px)`);
+  L.forEach(p=>{p.d.style.transform=`translate(${p.x}px,${p.y}px)`;if(p.y-p.y0>36||p.y>innerHeight-210)p.d.style.opacity=0});
   renderer.render(scene,cam)})(0);
 
 /* ---------- Voz ---------- */
@@ -337,7 +337,9 @@ function hud(){const d=new Date(),sg=Math.floor((Date.now()-t0s)/1000),c=navigat
   $('hh').textContent=d.toLocaleTimeString('pt-BR');
   $('hd').textContent=d.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
   $('hs').textContent=String(Math.floor(sg/60)).padStart(2,'0')+':'+String(sg%60).padStart(2,'0');
-  $('hn').textContent=c&&c.effectiveType?c.effectiveType.toUpperCase():(navigator.onLine?'online':'offline');
+  const Q={'4g':'BOA','3g':'MÉDIA','2g':'FRACA','slow-2g':'MUITO FRACA'};
+  $('hn').textContent=c&&c.effectiveType?(Q[c.effectiveType]||c.effectiveType.toUpperCase()):(navigator.onLine?'online':'offline');
+  $('hq').textContent=c&&c.downlink!==undefined?c.downlink+' Mb/s, '+c.rtt+' ms':'';
   $('hp').textContent='pontos '+parts.reduce((n,p)=>n+p.arr.length/3,0);
   fps=fr;fr=0;$('hf').textContent='quadros '+fps+'/s'}
 setInterval(hud,1000);hud();
